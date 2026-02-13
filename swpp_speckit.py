@@ -859,6 +859,7 @@ def run_swpp_speckit(
     skip_clarify: bool = False,
     skip_checklist: bool = False,
     skip_analyze: bool = False,
+    context_file: Path | None = None,
 ):
     run_started = time.perf_counter()
     telemetry: dict = {
@@ -897,23 +898,31 @@ def run_swpp_speckit(
     # ------------------------------------------------------------------
     # STEP 1.5: Load and validate context file
     # ------------------------------------------------------------------
-    if not CONTEXT_FILE.exists():
+    # Use custom context file if specified, otherwise default
+    context_file_path = context_file if context_file else CONTEXT_FILE
+    
+    if not context_file_path.exists():
         print("\n" + "=" * 60)
         print("❌ REQUIRED: Project context file not found")
         print("=" * 60)
-        print(f"\nCreate {CONTEXT_FILE.relative_to(PROJECT_ROOT)} with:")
+        print(f"\nContext file not found: {context_file_path}")
+        print("\nCreate a context file with:")
         print("  • Project purpose and goals")
         print("  • Tech stack (language, framework, database)")
         print("  • Architecture and design patterns")
         print("  • Coding standards and naming conventions")
         print("  • Testing requirements")
-        print("\nThis context is passed to Claude Code for better planning.")
-        print("\nFor new projects, run with --project flag to auto-generate template.")
+        print("\nThen run with: --context <your-file.md>")
+        print("\nFor new projects, use --project flag to auto-generate template.")
         print("=" * 60)
         sys.exit(1)
     
-    context_content = CONTEXT_FILE.read_text()
-    print(f"   ✅ Loaded context: {CONTEXT_FILE.relative_to(PROJECT_ROOT)} ({len(context_content)} chars)")
+    context_content = context_file_path.read_text()
+    try:
+        display_path = context_file_path.relative_to(PROJECT_ROOT)
+    except ValueError:
+        display_path = context_file_path
+    print(f"   ✅ Loaded context: {display_path} ({len(context_content)} chars)")
 
     # ------------------------------------------------------------------
     # STEP 2: SpecKit planning phases (with context injection)
@@ -1254,6 +1263,10 @@ if __name__ == "__main__":
         "--project-dir", type=str,
         help="Custom base directory for projects (default: ~/projects)"
     )
+    parser.add_argument(
+        "--context", type=str,
+        help="Path to project context file (default: .swpp/context.md)"
+    )
 
     mode_group = parser.add_mutually_exclusive_group()
     mode_group.add_argument(
@@ -1303,6 +1316,13 @@ if __name__ == "__main__":
     skip_clarify = args.skip_clarify or args.fast
     skip_checklist = args.skip_checklist or args.fast
     skip_analyze = args.skip_analyze or args.fast
+    
+    # Determine context file path
+    context_file_path = None
+    if args.context:
+        context_file_path = Path(args.context)
+        if not context_file_path.is_absolute():
+            context_file_path = PROJECT_ROOT / context_file_path
 
     run_swpp_speckit(
         feature,
@@ -1316,4 +1336,5 @@ if __name__ == "__main__":
         skip_clarify=skip_clarify,
         skip_checklist=skip_checklist,
         skip_analyze=skip_analyze,
+        context_file=context_file_path,
     )
