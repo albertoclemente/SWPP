@@ -33,7 +33,22 @@ from textwrap import dedent
 # CONFIGURATION
 # =============================================================================
 
+# PROJECT_ROOT is set dynamically based on --project flag (see main)
 PROJECT_ROOT = Path.cwd()
+
+def get_project_paths(project_root: Path) -> dict:
+    """Return all project paths based on root directory."""
+    return {
+        "root": project_root,
+        "swpp_dir": project_root / ".swpp",
+        "plans_dir": project_root / ".swpp" / "plans",
+        "context_file": project_root / ".swpp" / "context.md",
+        "speckit_dir": project_root / ".specify",
+        "claude_commands_dir": project_root / ".claude" / "commands",
+        "specs_dir": project_root / "specs",
+    }
+
+# Default paths (updated when --project is used)
 SWPP_DIR = PROJECT_ROOT / ".swpp"
 PLANS_DIR = SWPP_DIR / "plans"
 CONTEXT_FILE = SWPP_DIR / "context.md"
@@ -87,19 +102,74 @@ def check_prerequisites() -> list[str]:
 
 
 # =============================================================================
+# PROJECT SETUP
+# =============================================================================
+
+def setup_project_directory(project_name: str, base_dir: Path = Path.home() / "projects") -> Path:
+    """Create project directory and initialize basic structure.
+    
+    Args:
+        project_name: Name of the project (e.g., "HelloWorld")
+        base_dir: Parent directory where project will be created
+        
+    Returns:
+        Path to the created/existing project directory
+    """
+    # Sanitize project name (remove spaces, special chars)
+    safe_name = re.sub(r'[^a-zA-Z0-9_-]', '-', project_name)
+    project_path = base_dir / safe_name
+    
+    if project_path.exists():
+        print(f"   ℹ️  Project directory already exists: {project_path}")
+    else:
+        print(f"   📁 Creating project directory: {project_path}")
+        project_path.mkdir(parents=True, exist_ok=True)
+        
+        # Create basic Python project structure
+        (project_path / "src").mkdir(exist_ok=True)
+        (project_path / "tests").mkdir(exist_ok=True)
+        (project_path / "tests" / "unit").mkdir(exist_ok=True)
+        (project_path / "tests" / "integration").mkdir(exist_ok=True)
+        (project_path / "tests" / "safety").mkdir(exist_ok=True)
+        (project_path / "tests" / "solid").mkdir(exist_ok=True)
+        
+        # Create __init__.py files
+        (project_path / "src" / "__init__.py").touch()
+        (project_path / "tests" / "__init__.py").touch()
+        (project_path / "tests" / "unit" / "__init__.py").touch()
+        (project_path / "tests" / "integration" / "__init__.py").touch()
+        (project_path / "tests" / "safety" / "__init__.py").touch()
+        (project_path / "tests" / "solid" / "__init__.py").touch()
+        
+        # Initialize git if not already a repo
+        if not (project_path / ".git").exists():
+            print("   🔧 Initializing git repository...")
+            subprocess.run(["git", "init"], cwd=project_path, capture_output=True)
+            subprocess.run(["git", "checkout", "-b", "main"], cwd=project_path, capture_output=True)
+        
+        print(f"   ✅ Project structure created")
+    
+    return project_path
+
+
+# =============================================================================
 # SPECKIT SCAFFOLD
 # =============================================================================
 
 def ensure_speckit_scaffold() -> bool:
     """Ensure SpecKit project scaffold exists (.specify/ and .claude/commands/)."""
     if SPECKIT_DIR.exists() and CLAUDE_COMMANDS_DIR.exists():
+        print("   ✅ SpecKit scaffold already exists")
         return True
 
-    print("   Initialising SpecKit scaffold…")
+    print("   🔧 Initializing SpecKit scaffold automatically...")
+    print("      (This may take 30-60s to download template from GitHub)")
+    
     result = subprocess.run(
         ["specify", "init", ".", "--ai", "claude", "--here", "--force", "--no-git"],
-        cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=60,
+        cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=180,
     )
+    
     if result.returncode != 0:
         print(f"   ❌ specify init failed:\n{result.stderr}")
         return False
@@ -109,7 +179,7 @@ def ensure_speckit_scaffold() -> bool:
         print("   ❌ .claude/commands/ not created – specify init may have failed silently")
         return False
 
-    print("   ✅ SpecKit scaffold ready")
+    print("   ✅ SpecKit scaffold created successfully")
     return True
 
 
@@ -1061,6 +1131,14 @@ if __name__ == "__main__":
         epilog="Planning uses SpecKit (via claude -p). Execution uses SWPP AI agents.",
     )
     parser.add_argument("feature", nargs="+", help="Feature description")
+    parser.add_argument(
+        "--project", type=str,
+        help="Project name (creates new directory in ~/projects/<name> if doesn't exist)"
+    )
+    parser.add_argument(
+        "--project-dir", type=str,
+        help="Custom base directory for projects (default: ~/projects)"
+    )
 
     mode_group = parser.add_mutually_exclusive_group()
     mode_group.add_argument(
@@ -1088,6 +1166,17 @@ if __name__ == "__main__":
 
     args = parser.parse_args()
     feature = " ".join(args.feature)
+
+    # Setup project directory if --project flag is used
+    if args.project:
+        base_dir = Path(args.project_dir) if args.project_dir else Path.home() / "projects"
+        project_path = setup_project_directory(args.project, base_dir)
+        
+        # Change working directory to project
+        import os
+        os.chdir(project_path)
+        
+        print(f"\n📂 Working in project: {project_path}\n")
 
     fast_mode = args.fast or args.balanced
     mode_label = "FAST" if args.fast else "BALANCED" if args.balanced else "STANDARD"
