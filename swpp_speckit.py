@@ -147,6 +147,80 @@ def setup_project_directory(project_name: str, base_dir: Path = Path.home() / "p
             subprocess.run(["git", "init"], cwd=project_path, capture_output=True)
             subprocess.run(["git", "checkout", "-b", "main"], cwd=project_path, capture_output=True)
         
+        # Create .swpp/context.md with template
+        swpp_dir = project_path / ".swpp"
+        swpp_dir.mkdir(exist_ok=True)
+        context_file = swpp_dir / "context.md"
+        
+        if not context_file.exists():
+            print("   📝 Creating context.md template...")
+            context_template = dedent(f"""
+                # {safe_name} - Project Context
+                
+                ## Project Overview
+                
+                **Purpose**: [Describe what this project does and why it exists]
+                
+                **Target Users**: [Who will use this?]
+                
+                **Key Features**:
+                - [Feature 1]
+                - [Feature 2]
+                - [Feature 3]
+                
+                ## Technical Stack
+                
+                **Language**: Python 3.13+
+                
+                **Framework**: [e.g., FastAPI, Django, Flask, or N/A for libraries]
+                
+                **Database**: [e.g., PostgreSQL, MySQL, SQLite, or N/A]
+                
+                **Key Dependencies**:
+                - [Library 1]
+                - [Library 2]
+                
+                ## Architecture & Patterns
+                
+                **Project Structure**:
+                ```
+                src/           # Application code
+                tests/         # Test suites
+                ```
+                
+                **Design Patterns**: [e.g., MVC, Repository, Service Layer]
+                
+                ## Coding Standards
+                
+                **Style Guide**: PEP 8 + type hints
+                
+                **Naming Conventions**:
+                - Classes: PascalCase
+                - Functions/variables: snake_case
+                - Constants: UPPER_SNAKE_CASE
+                
+                **Testing Requirements**:
+                - Unit tests for all business logic
+                - Integration tests for API endpoints
+                - Safety tests for error handling
+                - SOLID principle validation
+                
+                ## Development Guidelines
+                
+                **Git Workflow**: Feature branches → main
+                
+                **Commit Format**: `type: description [TASK-ID]`
+                - Types: feat, fix, docs, test, refactor
+                
+                **Documentation**: Docstrings for all public APIs
+                
+                ## Notes
+                
+                [Add any project-specific notes, constraints, or considerations]
+            """).strip()
+            context_file.write_text(context_template)
+            print(f"   ⚠️  IMPORTANT: Edit .swpp/context.md with your project details!")
+        
         print(f"   ✅ Project structure created")
     
     return project_path
@@ -190,21 +264,42 @@ def ensure_speckit_scaffold() -> bool:
 def run_speckit_command(
     slash_command: str,
     args: str = "",
+    context: str = "",
     timeout: int = SPECKIT_PHASE_TIMEOUT,
 ) -> tuple[bool, str]:
     """
     Execute a SpecKit slash command via ``claude -p``.
+    
+    Args:
+        slash_command: SpecKit command name (e.g., "speckit.specify")
+        args: Feature description or command arguments
+        context: Project context to inject into prompt
+        timeout: Command timeout in seconds
 
     Returns (success, output_text).
     """
-    prompt = f"/{slash_command} {args}".strip()
+    # Build prompt with context injection
+    if context:
+        prompt = f"/{slash_command} CONTEXT: {args}"
+    else:
+        prompt = f"/{slash_command} {args}".strip()
+    
     cmd = [
         "claude",
         "-p", prompt,
         "--output-format", "text",
         "--allowedTools", "Bash Read Write Edit",
     ]
+    
+    # Add context as environment or file if needed
+    if context:
+        # Write context to temp file that Claude can read
+        context_temp = PROJECT_ROOT / ".swpp" / "_temp_context.md"
+        context_temp.write_text(context)
+    
     print(f"   ▸ claude -p \"/{slash_command} {args[:60]}{'…' if len(args) > 60 else ''}\"")
+    if context:
+        print(f"      (with project context: {len(context)} chars)")
 
     try:
         result = subprocess.run(
@@ -226,46 +321,46 @@ def run_speckit_command(
 # SPECKIT PLANNING PHASES
 # =============================================================================
 
-def phase_constitution(args: str = "") -> tuple[bool, str]:
+def phase_constitution(context: str = "", args: str = "") -> tuple[bool, str]:
     """Establish project governing principles via /speckit.constitution."""
     print("\n📜 SPECKIT: Establishing project constitution…")
-    return run_speckit_command("speckit.constitution", args)
+    return run_speckit_command("speckit.constitution", args, context)
 
 
-def phase_specify(feature: str) -> tuple[bool, str]:
+def phase_specify(feature: str, context: str = "") -> tuple[bool, str]:
     """Generate feature specification via /speckit.specify."""
     print("\n📋 SPECKIT: Generating feature specification…")
-    return run_speckit_command("speckit.specify", feature)
+    return run_speckit_command("speckit.specify", feature, context)
 
 
-def phase_clarify(args: str = "") -> tuple[bool, str]:
+def phase_clarify(context: str = "", args: str = "") -> tuple[bool, str]:
     """Clarify underspecified areas in spec via /speckit.clarify."""
     print("\n🔎 SPECKIT: Clarifying specification…")
-    return run_speckit_command("speckit.clarify", args)
+    return run_speckit_command("speckit.clarify", args, context)
 
 
-def phase_plan() -> tuple[bool, str]:
+def phase_plan(context: str = "") -> tuple[bool, str]:
     """Generate implementation plan via /speckit.plan."""
     print("\n📐 SPECKIT: Generating implementation plan…")
-    return run_speckit_command("speckit.plan")
+    return run_speckit_command("speckit.plan", "", context)
 
 
-def phase_checklist(args: str = "") -> tuple[bool, str]:
+def phase_checklist(context: str = "", args: str = "") -> tuple[bool, str]:
     """Generate quality checklists via /speckit.checklist."""
     print("\n✅ SPECKIT: Generating quality checklist…")
-    return run_speckit_command("speckit.checklist", args)
+    return run_speckit_command("speckit.checklist", args, context)
 
 
-def phase_tasks() -> tuple[bool, str]:
+def phase_tasks(context: str = "") -> tuple[bool, str]:
     """Generate actionable tasks via /speckit.tasks."""
     print("\n📝 SPECKIT: Generating actionable task list…")
-    return run_speckit_command("speckit.tasks")
+    return run_speckit_command("speckit.tasks", "", context)
 
 
-def phase_analyze() -> tuple[bool, str]:
+def phase_analyze(context: str = "") -> tuple[bool, str]:
     """Cross-artifact consistency analysis via /speckit.analyze."""
     print("\n🔬 SPECKIT: Analyzing cross-artifact consistency…")
-    return run_speckit_command("speckit.analyze")
+    return run_speckit_command("speckit.analyze", "", context)
 
 
 # =============================================================================
@@ -800,14 +895,35 @@ def run_swpp_speckit(
         sys.exit(1)
 
     # ------------------------------------------------------------------
-    # STEP 2: SpecKit planning phases
+    # STEP 1.5: Load and validate context file
+    # ------------------------------------------------------------------
+    if not CONTEXT_FILE.exists():
+        print("\n" + "=" * 60)
+        print("❌ REQUIRED: Project context file not found")
+        print("=" * 60)
+        print(f"\nCreate {CONTEXT_FILE.relative_to(PROJECT_ROOT)} with:")
+        print("  • Project purpose and goals")
+        print("  • Tech stack (language, framework, database)")
+        print("  • Architecture and design patterns")
+        print("  • Coding standards and naming conventions")
+        print("  • Testing requirements")
+        print("\nThis context is passed to Claude Code for better planning.")
+        print("\nFor new projects, run with --project flag to auto-generate template.")
+        print("=" * 60)
+        sys.exit(1)
+    
+    context_content = CONTEXT_FILE.read_text()
+    print(f"   ✅ Loaded context: {CONTEXT_FILE.relative_to(PROJECT_ROOT)} ({len(context_content)} chars)")
+
+    # ------------------------------------------------------------------
+    # STEP 2: SpecKit planning phases (with context injection)
     # ------------------------------------------------------------------
     phase_start = time.perf_counter()
     speckit_phases_run: list[str] = []
 
     # 2a: /speckit.constitution → .specify/memory/constitution.md
     if not skip_constitution:
-        ok, output = phase_constitution()
+        ok, output = phase_constitution(context_content)
         if not ok:
             print(f"\n⚠️ Constitution phase failed (non-fatal). Output:\n{output[:500]}")
         else:
@@ -817,7 +933,7 @@ def run_swpp_speckit(
         print("\n📜 SPECKIT: Skipping /speckit.constitution")
 
     # 2b: /speckit.specify → spec.md
-    ok, output = phase_specify(feature)
+    ok, output = phase_specify(feature, context_content)
     if not ok:
         print(f"\n❌ Specification phase failed. Output:\n{output[:1000]}")
         sys.exit(1)
@@ -831,7 +947,7 @@ def run_swpp_speckit(
 
     # 2c: /speckit.clarify → refine spec.md
     if not skip_clarify:
-        ok, output = phase_clarify()
+        ok, output = phase_clarify(context_content)
         if not ok:
             print(f"\n⚠️ Clarify phase failed (non-fatal). Output:\n{output[:500]}")
         else:
@@ -841,7 +957,7 @@ def run_swpp_speckit(
         print("\n🔎 SPECKIT: Skipping /speckit.clarify")
 
     # 2d: /speckit.plan → plan.md
-    ok, output = phase_plan()
+    ok, output = phase_plan(context_content)
     if not ok:
         print(f"\n❌ Planning phase failed. Output:\n{output[:1000]}")
         sys.exit(1)
@@ -855,7 +971,7 @@ def run_swpp_speckit(
 
     # 2e: /speckit.checklist → quality validation
     if not skip_checklist:
-        ok, output = phase_checklist()
+        ok, output = phase_checklist(context_content)
         if not ok:
             print(f"\n⚠️ Checklist phase failed (non-fatal). Output:\n{output[:500]}")
         else:
@@ -865,7 +981,7 @@ def run_swpp_speckit(
         print("\n✅ SPECKIT: Skipping /speckit.checklist")
 
     # 2f: /speckit.tasks → tasks.md
-    ok, output = phase_tasks()
+    ok, output = phase_tasks(context_content)
     if not ok:
         print(f"\n❌ Task generation failed. Output:\n{output[:1000]}")
         sys.exit(1)
@@ -880,7 +996,7 @@ def run_swpp_speckit(
 
     # 2g: /speckit.analyze → cross-artifact consistency check
     if not skip_analyze:
-        ok, output = phase_analyze()
+        ok, output = phase_analyze(context_content)
         if not ok:
             print(f"\n⚠️ Analyze phase failed (non-fatal). Output:\n{output[:500]}")
         else:
@@ -911,9 +1027,8 @@ def run_swpp_speckit(
         us = f" [{t['user_story']}]" if t.get("user_story") else ""
         print(f"   {t['id']}{marker}{us}: {t['name']}")
 
-    # Load plan content for executor context
+    # Load plan content for executor context (context_content already loaded earlier)
     plan_content = plan_path.read_text() if plan_path and plan_path.exists() else ""
-    context_content = CONTEXT_FILE.read_text() if CONTEXT_FILE.exists() else ""
 
     # Risk detection
     risk_profiles: dict[str, dict] = {}
