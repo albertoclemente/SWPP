@@ -1,0 +1,20 @@
+# SWPP Framework Requirements
+
+# Core dependencies
+anthropic>=0.18.0
+crewai>=0.28.0
+langchain-anthropic>=0.1.0
+langchain-google-genai>=1.0.0
+
+# Testing dependencies
+pytest>=7.4.0
+pytest-cov>=4.1.0
+pytest-timeout>=2.1.0
+
+# Code quality
+pylint>=3.0.0
+mypy>=1.8.0
+black>=24.0.0
+
+# Development
+ipython>=8.12.0
