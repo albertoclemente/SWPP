@@ -1,17 +1,19 @@
 # swpp_speckit.py
 # SWPP Runner with SpecKit (spec-driven planning) + SWPP Agents (execution)
 #
-# SpecKit phases (via `claude -p` slash commands):
-#   /speckit.constitution  → project principles
-#   /speckit.specify       → feature specification (spec.md)
-#   /speckit.clarify       → de-risk ambiguity in spec
-#   /speckit.plan          → implementation plan (plan.md)
-#   /speckit.checklist     → quality validation checklists
-#   /speckit.tasks         → actionable task list (tasks.md)
-#   /speckit.analyze       → cross-artifact consistency check
+# SpecKit phases (via `claude -p` slash commands) - ALL MANDATORY:
+#   /speckit.constitution  → project principles (REQUIRED)
+#   /speckit.specify       → feature specification (spec.md) (REQUIRED)
+#   /speckit.clarify       → de-risk ambiguity in spec (REQUIRED)
+#   /speckit.plan          → implementation plan (plan.md) (REQUIRED)
+#   /speckit.checklist     → quality validation checklists (REQUIRED)
+#   /speckit.tasks         → actionable task list (tasks.md) (REQUIRED)
+#   /speckit.analyze       → cross-artifact consistency check (REQUIRED)
 #   /speckit.implement     → SKIPPED (SWPP agents handle execution)
 #
 # Execution: SWPP AI agents (Anthropic API or CrewAI)
+#
+# Human Interaction: ONE checkpoint AFTER all phases to review generated artifacts
 #
 # Requires: `specify` CLI (GitHub Spec Kit) + `claude` CLI (Claude Code)
 #
@@ -855,10 +857,6 @@ def run_swpp_speckit(
     force_auto_approve: bool = False,
     executor_backend: str = DEFAULT_EXECUTOR_BACKEND,
     mode_label: str = "STANDARD",
-    skip_constitution: bool = False,
-    skip_clarify: bool = False,
-    skip_checklist: bool = False,
-    skip_analyze: bool = False,
     context_file: Path | None = None,
 ):
     run_started = time.perf_counter()
@@ -931,15 +929,12 @@ def run_swpp_speckit(
     speckit_phases_run: list[str] = []
 
     # 2a: /speckit.constitution → .specify/memory/constitution.md
-    if not skip_constitution:
-        ok, output = phase_constitution(context_content)
-        if not ok:
-            print(f"\n⚠️ Constitution phase failed (non-fatal). Output:\n{output[:500]}")
-        else:
-            speckit_phases_run.append("constitution")
-            print("   ✅ Constitution established")
+    ok, output = phase_constitution(context_content)
+    if not ok:
+        print(f"\n⚠️ Constitution phase failed (non-fatal). Output:\n{output[:500]}")
     else:
-        print("\n📜 SPECKIT: Skipping /speckit.constitution")
+        speckit_phases_run.append("constitution")
+        print("   ✅ Constitution established")
 
     # 2b: /speckit.specify → spec.md
     ok, output = phase_specify(feature, context_content)
@@ -955,15 +950,12 @@ def run_swpp_speckit(
         print("   ⚠️ spec.md not found after /speckit.specify — continuing anyway")
 
     # 2c: /speckit.clarify → refine spec.md
-    if not skip_clarify:
-        ok, output = phase_clarify(context_content)
-        if not ok:
-            print(f"\n⚠️ Clarify phase failed (non-fatal). Output:\n{output[:500]}")
-        else:
-            speckit_phases_run.append("clarify")
-            print("   ✅ Spec clarified")
+    ok, output = phase_clarify(context_content)
+    if not ok:
+        print(f"\n⚠️ Clarify phase failed (non-fatal). Output:\n{output[:500]}")
     else:
-        print("\n🔎 SPECKIT: Skipping /speckit.clarify")
+        speckit_phases_run.append("clarify")
+        print("   ✅ Spec clarified")
 
     # 2d: /speckit.plan → plan.md
     ok, output = phase_plan(context_content)
@@ -979,15 +971,12 @@ def run_swpp_speckit(
         print("   ⚠️ plan.md not found after /speckit.plan — continuing anyway")
 
     # 2e: /speckit.checklist → quality validation
-    if not skip_checklist:
-        ok, output = phase_checklist(context_content)
-        if not ok:
-            print(f"\n⚠️ Checklist phase failed (non-fatal). Output:\n{output[:500]}")
-        else:
-            speckit_phases_run.append("checklist")
-            print("   ✅ Quality checklist generated")
+    ok, output = phase_checklist(context_content)
+    if not ok:
+        print(f"\n⚠️ Checklist phase failed (non-fatal). Output:\n{output[:500]}")
     else:
-        print("\n✅ SPECKIT: Skipping /speckit.checklist")
+        speckit_phases_run.append("checklist")
+        print("   ✅ Quality checklist generated")
 
     # 2f: /speckit.tasks → tasks.md
     ok, output = phase_tasks(context_content)
@@ -1004,15 +993,12 @@ def run_swpp_speckit(
     speckit_phases_run.append("tasks")
 
     # 2g: /speckit.analyze → cross-artifact consistency check
-    if not skip_analyze:
-        ok, output = phase_analyze(context_content)
-        if not ok:
-            print(f"\n⚠️ Analyze phase failed (non-fatal). Output:\n{output[:500]}")
-        else:
-            speckit_phases_run.append("analyze")
-            print("   ✅ Cross-artifact analysis complete")
+    ok, output = phase_analyze(context_content)
+    if not ok:
+        print(f"\n⚠️ Analyze phase failed (non-fatal). Output:\n{output[:500]}")
     else:
-        print("\n🔬 SPECKIT: Skipping /speckit.analyze")
+        speckit_phases_run.append("analyze")
+        print("   ✅ Cross-artifact analysis complete")
 
     telemetry["phase_seconds"]["speckit_planning"] = round(time.perf_counter() - phase_start, 3)
     telemetry["speckit_phases_run"] = speckit_phases_run
@@ -1271,11 +1257,11 @@ if __name__ == "__main__":
     mode_group = parser.add_mutually_exclusive_group()
     mode_group.add_argument(
         "--fast", action="store_true",
-        help="Lean planning, auto-approve, skip review",
+        help="Auto-approve, skip review, limit to first 3 tasks (ALL SpecKit phases still run)",
     )
     mode_group.add_argument(
         "--balanced", action="store_true",
-        help="Lean planning, auto-approve, keep review",
+        help="Auto-approve, keep review, limit to first 3 tasks (ALL SpecKit phases still run)",
     )
 
     parser.add_argument("--auto-approve", action="store_true", help="Skip checkpoint prompt")
@@ -1286,11 +1272,7 @@ if __name__ == "__main__":
         help=f"Executor backend (default: {DEFAULT_EXECUTOR_BACKEND})",
     )
 
-    # SpecKit optional phase toggles
-    parser.add_argument("--skip-constitution", action="store_true", help="Skip /speckit.constitution phase")
-    parser.add_argument("--skip-clarify", action="store_true", help="Skip /speckit.clarify phase")
-    parser.add_argument("--skip-checklist", action="store_true", help="Skip /speckit.checklist phase")
-    parser.add_argument("--skip-analyze", action="store_true", help="Skip /speckit.analyze phase")
+    # All SpecKit phases are now mandatory for quality assurance
 
     args = parser.parse_args()
     feature = " ".join(args.feature)
@@ -1310,12 +1292,6 @@ if __name__ == "__main__":
     mode_label = "FAST" if args.fast else "BALANCED" if args.balanced else "STANDARD"
     auto_approve = args.auto_approve or fast_mode
     skip_review = args.skip_review or args.fast
-
-    # In fast mode, skip optional enhancement phases by default
-    skip_constitution = args.skip_constitution or args.fast
-    skip_clarify = args.skip_clarify or args.fast
-    skip_checklist = args.skip_checklist or args.fast
-    skip_analyze = args.skip_analyze or args.fast
     
     # Determine context file path
     context_file_path = None
@@ -1332,9 +1308,5 @@ if __name__ == "__main__":
         force_auto_approve=args.force_auto_approve,
         executor_backend=args.executor,
         mode_label=mode_label,
-        skip_constitution=skip_constitution,
-        skip_clarify=skip_clarify,
-        skip_checklist=skip_checklist,
-        skip_analyze=skip_analyze,
         context_file=context_file_path,
     )
